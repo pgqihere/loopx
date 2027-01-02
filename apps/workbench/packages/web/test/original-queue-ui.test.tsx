@@ -38,6 +38,8 @@ async function mountConversation(ctx: import('node:test').TestContext, options: 
   executor?: string;
   messages?: Record<string, unknown>[];
   queue?: QueueRow[];
+  activeRecord?: QueueRow;
+  queueActiveId?: string;
   steering?: boolean;
   admit?: (body: Record<string, unknown>) => Promise<Response>;
   queueInputGate?: Promise<Response>;
@@ -140,7 +142,7 @@ async function mountConversation(ctx: import('node:test').TestContext, options: 
           client_ingress_id: body.client_ingress_id, message_id: options.directMessageId, status: 'delivered', created: true });
       }
     }
-    if (url.includes(`/turns/${activeTurnId}/events`)) {
+    if (url.includes(`/turns/${options.activeRecord?.turn_id ?? activeTurnId}/events`)) {
       return new Response(new ReadableStream<Uint8Array>({
         start(controller) {
           streamController = controller;
@@ -157,7 +159,7 @@ async function mountConversation(ctx: import('node:test').TestContext, options: 
       ] });
     }
     if (url === queuePath) {
-      return Response.json({ ok: true, session_id: 'second', active_turn_id: activeTurnId, turns: queue });
+      return Response.json({ ok: true, session_id: 'second', active_turn_id: options.queueActiveId ?? activeTurnId, turns: queue });
     }
     if (url.includes('/native-turn?')) {
       return Response.json({ ok: true, session_id: 'second', managed_agent_id: 'writer',
@@ -177,7 +179,7 @@ async function mountConversation(ctx: import('node:test').TestContext, options: 
           text: options.queuedText ?? stored?.text, queue_input_revision: row.input_revision }] });
     }
     if (url.endsWith('/api/chat/sessions/second')) {
-      return Response.json({ ok: true, schema_version: 'loopx_chat_store_v1', session, messages,
+      return Response.json({ ok: true, schema_version: 'loopx_chat_store_v1', session, messages, active_turn: options.activeRecord,
         message_page: { total: messages.length, offset: 0, order: 'tail', prev_cursor: null, next_cursor: null } });
     }
     return Response.json({ ok: true });
@@ -398,6 +400,41 @@ test('a newly queued composer submission enters the tray immediately and never a
   assert.match(env.queueText(), /Live optimistic queue row/);
   assert.doesNotMatch(env.historyText(), /Live optimistic queue row/);
 });
+
+const live = { session_id: 'second', turn_id: activeTurnId, status: 'running', upstream_turn_id: 'host-turn' };
+
+const deliveryCases: [string, Parameters<typeof mountConversation>[1], string][] = [
+  ['bound running turn', { activeRecord: live, queue: [] }, 'steer'],
+  ['still preparing', { activeRecord: { ...live, upstream_turn_id: null }, queue: [] }, 'queue'],
+  ['wrong session', { activeRecord: { ...live, session_id: 'another' }, queue: [] }, 'queue'],
+  ['old host', { activeRecord: { ...live, turn_id: 'old' }, queue: [] }, 'queue'],
+  ['older input waiting', { activeRecord: live }, 'queue'],
+  ['new active turn in queue', { activeRecord: live, queue: [], queueActiveId: 'next' }, 'queue'],
+  ['FIFO-only host', { activeRecord: live, queue: [], steering: false }, 'queue'],
+];
+for (const [name, options, expected] of deliveryCases) {
+  test('managed Enter follows the confirmed receiver: ' + name, async ctx => {
+    const { ui, act, posts, flush } = await mountConversation(ctx, options);
+    const editor = () => ui.root.findByType('textarea');
+    assert.equal(editor().props.placeholder, expected === 'steer'
+      ? t('loopx.original.steerPrimaryPlaceholder') : t('loopx.original.queueCollapsedPlaceholder'));
+    await act(async () => { editor().props.onChange({ target: { value: 'Check the receiver' } }); });
+    const split = () => ui.root.findByProps({ 'data-split-send': 'true' });
+    assert.equal(split().props['data-send-mode'], expected);
+    await act(async () => {
+      editor().props.onKeyDown({ key: 'Enter', nativeEvent: { isComposing: false }, preventDefault() {} });
+      await flush(); await flush();
+    });
+    assert.deepEqual(posts.map(p => p.url.split('/').at(-1)), [expected === 'steer' ? 'steer' : 'native-turn']);
+    if (expected === 'steer') {
+      assert.ok(posts[0]!.url.endsWith('/turns/' + activeTurnId + '/steer'));
+      await act(async () => { editor().props.onChange({ target: { value: 'Keep this for later' } }); });
+      await act(async () => { ui.root.findByProps({ 'data-testid': 'split-send-toggle' }).props.onClick(); });
+      await act(async () => { ui.root.findByProps({ 'data-split-send-option': 'queue' }).props.onClick(); });
+      assert.equal(split().props['data-send-mode'], 'queue');
+    }
+  });
+}
 
 test('managed split switch to 插入 makes Enter steer and Cmd+Enter queue once without flipping the amber default', async ctx => {
   const messages = [

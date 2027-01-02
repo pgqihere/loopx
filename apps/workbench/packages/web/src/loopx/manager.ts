@@ -166,6 +166,8 @@ export type ManagerTurnState = 'idle' | 'sending' | 'streaming' | 'stopping';
 
 /** An in-flight turn reported by `GET /api/chat/sessions/:id`, used to reattach SSE on reload/foreground. */
 export interface ManagerActiveTurn {
+  /** Positive observation only. A session pointer alone is not a live host. */
+  hostRunning?: boolean;
   turnId: string;
   status: string;
   eventsPath: string;
@@ -735,7 +737,10 @@ export function parseManagerActiveTurn(sessionId: string, raw: unknown): Manager
           : '';
       const eventsPath = rawEvents ? proxyPathOfCorePath(rawEvents) : buildManagerTurnEventsPath(sessionId, turnId);
       const startedAt = parseTimestampIso(rawActive.started_at) ?? parseTimestampIso(rawActive.created_at);
-      return { turnId, status, eventsPath, startedAt };
+      const hostRunning = rawActive.status === 'running' && rawSession?.active_turn_id === turnId
+        && rawSession.session_id === sessionId && rawActive.session_id === sessionId
+        && typeof rawActive.upstream_turn_id === 'string' && rawActive.upstream_turn_id.trim() !== '';
+      return { turnId, status, eventsPath, startedAt, ...(hostRunning ? { hostRunning } : {}) };
     }
   }
 

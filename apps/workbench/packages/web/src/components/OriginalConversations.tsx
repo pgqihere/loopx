@@ -2080,6 +2080,7 @@ function AgentConversations({
         }}
         onTurnStarted={(turn, input) => onInput(input, turn)}
         onTurnQueued={(turnId, input) => { onInput(input); queue.enqueue(turnId, input); }}
+        preferSteering={queue.preferSteering}
         submitActive={queue.submit}
         steerEvents={insertions}
         history={history}
