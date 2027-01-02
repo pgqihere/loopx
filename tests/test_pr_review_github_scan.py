@@ -1972,7 +1972,7 @@ def test_repository_merge_entry_rechecks_live_gates_before_one_pinned_write(tmp_
     for name, body in {
         "uv": 'echo "$READY"; exit "$EXIT"',
         "gh": 'case "$1 $2" in "api graphql") echo "$REMOTE";; "pr merge") echo "$*" >> writes;; '
-              '"pr view") echo "$AFTER";; *"/git/ref/heads/main") echo "$BASE";; "api repos/"*) echo "$PARENTS";; *) exit 2;; esac',
+              '"pr view") echo "$AFTER";; *"/commits/"*) if test "$3" = "--jq"; then echo "$PARENTS"; else echo "$HISTORICAL"; fi;; *"/git/ref/heads/stable") echo "$STABLE";; *"/git/ref/heads/main") echo "$BASE";; "api repos/"*) echo "$PARENTS";; *) exit 2;; esac',
     }.items():
         adapter = tmp_path / name
         adapter.write_text("#!/bin/sh\n" + body + "\n")
@@ -1987,7 +1987,7 @@ def test_repository_merge_entry_rechecks_live_gates_before_one_pinned_write(tmp_
 
     def attempt(*args, remote=None, packet=None, status=0, oid=head):
         env.update(REMOTE=json.dumps({"data": {"repository": {"ref": {"target": {"oid": env["BASE"]}},
-                                                       "pullRequest": pr | (remote or {})}}}),
+                                                       "stable": {"target": {"oid": env.get("TIP")}}, "pullRequest": pr | (remote or {})}}}),
                    READY=json.dumps(ready | (packet or {})), EXIT=str(status))
         return subprocess.run([node, str(entry), f"42@{oid}", *args], cwd=tmp_path,
                               env=env, text=True, capture_output=True)
@@ -2064,6 +2064,53 @@ def test_repository_merge_entry_rechecks_live_gates_before_one_pinned_write(tmp_
     env["BASE"] = base
     env["PARENTS"] = json.dumps([base])
     assert "unexpected parents" in attempt("--execute").stderr
+
+    # A signed reconciliation joins the *published* stable parent while
+    # contributing no files. Neither an empty diff nor a review alone suffices.
+    stable = git("commit-tree", tree, "-p", base, "-m", "patch\n\nSigned-off-by: Contributor <dev@example.org>")
+    def bridge(first, second, content=tree, signed=True):
+        message = "reconcile" + ("\n\nSigned-off-by: Contributor <dev@example.org>" if signed else "")
+        return git("commit-tree", content, "-p", first, "-p", second, "-m", message)
+
+    env.update(BASE=newer, STABLE=stable, TIP=stable)
+    joined = bridge(base, stable)
+    def reconcile(oid=joined, validated=tree, **changes):
+        exact = f"42@{oid}"
+        env.update(PARENTS=json.dumps([newer, oid]), AFTER=json.dumps(
+            dict(state="MERGED", headRefOid=oid, mergeCommit={"oid": HEAD_2})))
+        request = dict(remote, headRefOid=oid, changedFiles=0, additions=0, deletions=0,
+                       commits={"totalCount": 2})
+        return attempt(*delegated, "--admin", "--validated-merge-tree", validated, oid=oid,
+                       remote=request | changes, packet=dict(packet, expected_exact_head=exact, observed_exact_head=exact))
+
+    before = writes.read_bytes()
+    for other in (bridge(base, stable, signed=False), bridge(stable, base), bridge(base, unsigned)):
+        assert reconcile(other).returncode
+    assert reconcile(changedFiles=1).returncode
+    assert reconcile(validated=newer).returncode
+    env["STABLE"] = unsigned
+    assert reconcile().returncode
+    assert writes.read_bytes() == before
+    env["STABLE"] = stable
+    result = reconcile()
+    assert result.returncode == 0, result.stderr
+    assert writes.read_text().splitlines()[-1].endswith(f"--match-head-commit {joined} --admin")
+
+    history = bridge(base, stable, signed=False)
+    env.update(TIP=history, STABLE=history)
+    record = dict(sha=history, parents=[dict(sha=base), dict(sha=stable)], committer=dict(login="web-flow"),
+                  commit=dict(committer=dict(name="GitHub", email="noreply@github.com"),
+                              verification=dict(verified=True, reason="valid")))
+    before = writes.read_bytes()
+    for bad in (dict(sha=stable), dict(parents=record["parents"][::-1]), dict(committer=dict(login="other")),
+                dict(commit=record["commit"] | dict(verification=dict(verified=False, reason="invalid")))):
+        env["HISTORICAL"] = json.dumps(record | bad)
+        assert "missing DCO" in reconcile(bridge(base, history), commits={"totalCount": 3}).stderr
+    assert writes.read_bytes() == before
+    env["HISTORICAL"] = json.dumps(record)
+    result = reconcile(bridge(base, history), commits={"totalCount": 3})
+    assert result.returncode == 0, result.stderr
+
 
 
 def test_queue_prioritizes_authenticated_developer_owned_heads_in_owner_mode(monkeypatch) -> None:
