@@ -215,8 +215,8 @@ def assert_bounded_delivery_state_machine_bundle(quota_payload: dict[str, Any]) 
     assert selected["todo_id"] == action["todo_id"] == CANARY_TODO_ID, selected
     assert selected["claimed_by"] == action["claimed_by"] == AGENT_ID, selected
     assert selected["priority"] == action["priority"] == "P1", selected
-    guidance, _, suggestion = agent_channel["primary_action"].partition("\n")
-    assert guidance and suggestion == f"Suggestion: {CANARY_TODO_ID}: [P1] {CANARY_TODO_TITLE}", agent_channel
+    guidance, _, suggestion = agent_channel["primary_action"].partition(" Earlier suggestion: ")
+    assert guidance.strip() and suggestion == f"{CANARY_TODO_ID}: [P1] {CANARY_TODO_TITLE}", agent_channel
     cli_channel = contract["cli_channel"]
     assert cli_channel["spend_allowed_now"] is False, contract
     assert cli_channel["spend_after_validation"] is True, contract

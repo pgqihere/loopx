@@ -1366,8 +1366,8 @@ def assert_open_agent_vision_with_runnable_frontier_uses_neutral_gap_trigger() -
     assert selected["claimed_by"] == action["claimed_by"] == SIDE_AGENT, selected
     assert selected["priority"] == action["priority"] == task["priority"], selected
     channel = guard["interaction_contract"]["agent_channel"]
-    guidance, _, suggestion = channel["primary_action"].partition("\n")
-    assert guidance and suggestion == f"Suggestion: {task['todo_id']}: {task['text']}", channel
+    guidance, _, suggestion = channel["primary_action"].partition(" Earlier suggestion: ")
+    assert guidance.strip() and suggestion == f"{task['todo_id']}: {task['text']}", channel
 
 
 def assert_missing_vision_checkpoint_derives_agent_scoped_replan() -> None:
