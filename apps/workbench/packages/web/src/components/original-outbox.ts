@@ -14,7 +14,7 @@ import {
   type SteeringUpdate,
 } from './OriginalConversationComposer';
 
-type Input = { message: string; images: ChatImage[]; steerTarget?: string };
+type Input = { message: string; images: ChatImage[]; steerTarget?: string; steerOnly?: boolean };
 type Request = Input & {
   admitted?: string; draft?: string; copyOnly?: boolean; imageCount: number;
   id: string; controller: AbortController; failure?: string; imageKey?: string;
@@ -39,8 +39,8 @@ export function useOriginalOutbox(
     if (!key) return;
     if (!requests.size) sessionStorage.removeItem(key);
     else sessionStorage.setItem(key, JSON.stringify([...requests.values()].map(row => {
-      const { id, message, steerTarget, steerFallback, imageCount, imageKey, edit, cancel, promote, admitted, draft, copyOnly } = row;
-      return { id, message, steerTarget, steerFallback, imageCount, imageKey, edit, cancel, promote, admitted, draft, copyOnly };
+      const { id, message, steerTarget, steerOnly, steerFallback, imageCount, imageKey, edit, cancel, promote, admitted, draft, copyOnly } = row;
+      return { id, message, steerTarget, steerOnly, steerFallback, imageCount, imageKey, edit, cancel, promote, admitted, draft, copyOnly };
     })));
   }
 
@@ -53,6 +53,7 @@ export function useOriginalOutbox(
       for (const row of saved) {
         if (typeof row?.message !== 'string' || typeof row.id !== 'string' || !row.id
           || (row.steerTarget !== undefined && typeof row.steerTarget !== 'string')
+          || (row.steerOnly !== undefined && (row.steerOnly !== true || !row.steerTarget))
           || (row.steerFallback !== undefined && typeof row.steerFallback !== 'boolean')
           || (row.admitted !== undefined && (typeof row.admitted !== 'string' || !row.admitted || row.steerTarget))
           || (row.copyOnly !== undefined && row.copyOnly !== true)
@@ -62,8 +63,8 @@ export function useOriginalOutbox(
           || (row.promote !== undefined && typeof row.promote !== 'string')
           || !Number.isSafeInteger(row.imageCount) || row.imageCount < 0
           || (row.imageKey !== undefined && !/^[a-f0-9]{64}$/.test(row.imageKey))) continue;
-        const { id, message, steerTarget, steerFallback, imageCount, imageKey, edit, cancel, promote, admitted, draft, copyOnly } = row;
-        requests.set(id, { id, message, steerTarget, steerFallback, imageCount, imageKey, edit, cancel, promote, admitted, draft, copyOnly, controller: new AbortController(), images: [],
+        const { id, message, steerTarget, steerOnly, steerFallback, imageCount, imageKey, edit, cancel, promote, admitted, draft, copyOnly } = row;
+        requests.set(id, { id, message, steerTarget, steerOnly, steerFallback, imageCount, imageKey, edit, cancel, promote, admitted, draft, copyOnly, controller: new AbortController(), images: [],
           failure: t(row.admitted ? 'loopx.original.queueActionFailed' : row.imageCount ? 'loopx.original.reselectImages' : 'loopx.original.receiptTimeout') });
       }
       if (requests.size) render();
@@ -130,7 +131,7 @@ export function useOriginalOutbox(
           retire(row);
           return;
         } catch (steerCause) {
-          if (!isUnstartedTurnSteerFallback(steerCause, target)) {
+          if (row.steerOnly || !isUnstartedTurnSteerFallback(steerCause, target)) {
             throw steerCause;
           }
           row.message = row.message || t('images.image');

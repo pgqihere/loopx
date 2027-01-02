@@ -4280,6 +4280,8 @@ export const ja: Messages = {
   'loopx.original.steer': '実行中に指示',
   'loopx.original.steerShort': '割り込み',
   'loopx.original.queue': '待機追加',
+  'loopx.original.shiftSteer': 'Shift+Enter で今回のターンに挿入',
+  'loopx.original.altNewline': 'Alt+Enter で改行',
   'loopx.original.queuePlaceholder': '次のターンに待機追加…',
   'loopx.original.steerPrimaryPlaceholder': '実行中のターンに指示…',
   'loopx.original.steerQueuedNow': '今すぐ挿入',

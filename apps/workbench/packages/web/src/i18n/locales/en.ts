@@ -4284,6 +4284,8 @@ export const en: Messages = {
   'loopx.original.steer': 'Steer turn',
   'loopx.original.steerShort': 'Steer',
   'loopx.original.queue': 'Queue',
+  'loopx.original.shiftSteer': 'Shift+Enter to steer',
+  'loopx.original.altNewline': 'Alt+Enter for a new line',
   'loopx.original.queuePlaceholder': 'Queue for next turn…',
   'loopx.original.steerPrimaryPlaceholder': 'Steer current turn…',
   'loopx.original.steerQueuedNow': 'Steer now',

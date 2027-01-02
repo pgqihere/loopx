@@ -410,53 +410,66 @@ test('a newly queued composer submission enters the tray immediately and never a
 
 const live = { session_id: 'second', turn_id: activeTurnId, status: 'running', upstream_turn_id: 'host-turn' };
 
-test('the original stream confirms startup without reopening the session or replacing a manual queue choice', async ctx => {
-  const { ui, act, started, posts } = await mountConversation(ctx, {
+test('host startup enables Shift+Enter without changing the primary queue action', async ctx => {
+  const { ui, act, started, posts, flush } = await mountConversation(ctx, {
     activeRecord: { ...live, upstream_turn_id: null }, queue: [],
   });
-  const mode = () => ui.root.findByType('form').props['data-original-composer-mode'];
+  const editor = () => ui.root.findByType('textarea');
+  const shift = async (extra = {}) => act(async () => {
+    editor().props.onKeyDown({ key: 'Enter', shiftKey: true, preventDefault() {}, ...extra });
+    await flush(); await flush();
+  });
+  await act(async () => editor().props.onChange({ target: { value: 'Current turn only' } }));
   await started(' ');
-  assert.equal(mode(), 'queue');
+  await shift();
   await started('host-turn');
-  assert.equal(mode(), 'steer');
-  await act(async () => ui.root.findByType('textarea').props.onChange({ target: { value: 'Later' } }));
-  await act(async () => ui.root.findByProps({ 'data-testid': 'split-send-toggle' }).props.onClick());
-  await act(async () => ui.root.findByProps({ 'data-split-send-option': 'queue' }).props.onClick());
-  await started('host-turn');
-  assert.equal(mode(), 'queue');
-  assert.deepEqual(posts, []);
+  await shift({ nativeEvent: { isComposing: true } });
+  await shift({ nativeEvent: { keyCode: 229 } });
+  await shift({ repeat: true });
+  await shift({ altKey: true });
+  assert.equal(posts.length, 0);
+  assert.equal(editor().props.value, 'Current turn only');
+  assert.match(ui.root.findByProps({ 'data-split-send-primary': 'true' }).props.title, /Shift\+Enter/);
+  await shift();
+  assert.equal(posts.length, 1);
+  assert.ok(posts[0]!.url.endsWith('/turns/' + activeTurnId + '/steer'));
+  assert.ok(posts[0]!.body.client_ingress_id);
+  assert.equal(posts[0]!.body.message, 'Current turn only');
+  assert.equal(ui.root.findByType('form').props['data-original-composer-mode'], 'queue');
 });
 
-const deliveryCases: [string, Parameters<typeof mountConversation>[1], string][] = [
-  ['bound running turn', { activeRecord: live, queue: [] }, 'steer'],
-  ['still preparing', { activeRecord: { ...live, upstream_turn_id: null }, queue: [] }, 'queue'],
-  ['wrong session', { activeRecord: { ...live, session_id: 'another' }, queue: [] }, 'queue'],
-  ['old host', { activeRecord: { ...live, turn_id: 'old' }, queue: [] }, 'queue'],
-  ['older input waiting', { activeRecord: live }, 'queue'],
-  ['new active turn in queue', { activeRecord: live, queue: [], queueActiveId: 'next' }, 'queue'],
-  ['FIFO-only host', { activeRecord: live, queue: [], steering: false }, 'queue'],
+const deliveryCases: [string, Parameters<typeof mountConversation>[1], boolean][] = [
+  ['bound running turn', { activeRecord: live, queue: [] }, true],
+  ['still preparing', { activeRecord: { ...live, upstream_turn_id: null }, queue: [] }, false],
+  ['wrong session', { activeRecord: { ...live, session_id: 'another' }, queue: [] }, false],
+  ['old host', { activeRecord: { ...live, turn_id: 'old' }, queue: [] }, false],
+  ['older input waiting', { activeRecord: live }, false],
+  ['new active turn in queue', { activeRecord: live, queue: [], queueActiveId: 'next' }, false],
+  ['FIFO-only host', { activeRecord: live, queue: [], steering: false }, false],
 ];
-for (const [name, options, expected] of deliveryCases) {
-  test('managed Enter follows the confirmed receiver: ' + name, async ctx => {
+for (const [name, options, ready] of deliveryCases) {
+  test('managed Enter queues and Shift+Enter requires a confirmed receiver: ' + name, async ctx => {
     const { ui, act, posts, flush } = await mountConversation(ctx, options);
     const editor = () => ui.root.findByType('textarea');
-    assert.equal(editor().props.placeholder, expected === 'steer'
-      ? t('loopx.original.steerPrimaryPlaceholder') : t('loopx.original.queueCollapsedPlaceholder'));
+    assert.equal(editor().props.placeholder, t('loopx.original.queueCollapsedPlaceholder'));
     await act(async () => { editor().props.onChange({ target: { value: 'Check the receiver' } }); });
-    const split = () => ui.root.findByProps({ 'data-split-send': 'true' });
-    assert.equal(split().props['data-send-mode'], expected);
-    await act(async () => {
-      editor().props.onKeyDown({ key: 'Enter', nativeEvent: { isComposing: false }, preventDefault() {} });
+    const press = (extra = {}) => act(async () => {
+      editor().props.onKeyDown({ key: 'Enter', nativeEvent: {}, preventDefault() {}, ...extra });
       await flush(); await flush();
     });
-    assert.deepEqual(posts.map(p => p.url.split('/').at(-1)), [expected === 'steer' ? 'steer' : 'native-turn']);
-    if (expected === 'steer') {
-      assert.ok(posts[0]!.url.endsWith('/turns/' + activeTurnId + '/steer'));
-      await act(async () => { editor().props.onChange({ target: { value: 'Keep this for later' } }); });
-      await act(async () => { ui.root.findByProps({ 'data-testid': 'split-send-toggle' }).props.onClick(); });
-      await act(async () => { ui.root.findByProps({ 'data-split-send-option': 'queue' }).props.onClick(); });
-      assert.equal(split().props['data-send-mode'], 'queue');
+    const area = { value: 'Check the receiver', selectionStart: 5, selectionEnd: 6,
+      setRangeText(text: string, start: number, end: number) {
+        this.value = this.value.slice(0, start) + text + this.value.slice(end);
+      } };
+    await press({ altKey: true, currentTarget: area });
+    assert.equal(editor().props.value, 'Check\nthe receiver');
+    if (!ready) {
+      await press({ shiftKey: true });
+      assert.equal(editor().props.value, 'Check\nthe receiver');
+      assert.equal(posts.length, 0);
     }
+    await press();
+    assert.deepEqual(posts.map(p => p.url.split('/').at(-1)), ['native-turn']);
   });
 }
 

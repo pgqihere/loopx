@@ -4282,6 +4282,8 @@ export const zh = {
   'loopx.original.steer': '插入本轮',
   'loopx.original.steerShort': '插入',
   'loopx.original.queue': '排队',
+  'loopx.original.shiftSteer': 'Shift+Enter 插入本轮',
+  'loopx.original.altNewline': 'Alt+Enter 换行',
   'loopx.original.queuePlaceholder': '补充消息，排队下一轮…',
   'loopx.original.steerPrimaryPlaceholder': '补充指令，插入当前回合…',
   'loopx.original.steerQueuedNow': '立即插入',
