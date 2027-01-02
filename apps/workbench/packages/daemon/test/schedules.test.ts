@@ -1718,3 +1718,13 @@ for (const [timezone, previous, resumed] of [
     }
   });
 }
+
+test('schedules: a name taken from the prompt keeps whole characters and skips blank lines', async () => {
+  const unnamed = (prompt: string) => createSchedule({ ...scheduleBody, name: undefined, prompt, enabled: false });
+  // The 24th UTF-16 unit is the first half of the emoji.
+  const prompt = '每天早上九点整理一下今天的日程和待办事项并提醒🙂然后发给我';
+  assert.equal(prompt.charCodeAt(23), 0xd83d);
+  assert.equal((await unnamed(prompt)).name, '每天早上九点整理一下今天的日程和待办事项并提醒🙂');
+  assert.equal((await unnamed('\n  检查构建  \n然后报告')).name, '检查构建');
+  assert.equal((await unnamed('跑一遍 npm test')).name, '跑一遍 npm test');
+});

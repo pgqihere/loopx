@@ -806,7 +806,8 @@ export class Scheduler {
 
   private name(nameInput: unknown, prompt: string): string {
     const value = typeof nameInput === 'string' ? nameInput.trim() : '';
-    const name = value || prompt.split('\n')[0].slice(0, 24);
+    // The first line with text, cut by code point so an emoji is never split in half.
+    const name = value || [...(prompt.split('\n').find(line => line.trim()) ?? '').trim()].slice(0, 24).join('');
     if (!name) throw new HttpError(400, 'a schedule needs a name or a prompt to take it from');
     if (name.length > MAX_NAME) throw new HttpError(400, `name is longer than ${MAX_NAME} characters`);
     return name;
