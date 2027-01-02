@@ -8,10 +8,10 @@
 - **最近规范性修订：** 2026-12-30
 - **实现基线：** `a505d89f2c`
 - **跟踪议题：** [#12734](https://github.com/loopx-project/loopx/issues/12734)
-- **语言镜像：** [English](atomic-kernel-verification-v0.md)
+- **语义镜像：** [English](atomic-kernel-verification-v0.md)
 
 第 4 节记录基线行为。第 1–3 节和第 5–11 节定义拟议验证契约，第 12 节规定旧记录升级边界。
-中英文同步维护，阶段测速记录见 [内核执行账本](ledger/atomic-kernel-verification-v0/2026-12-30-kernel-registration.zh-CN.md)。
+中英文同步维护。
 
 ## 1. 决策
 
@@ -140,3 +140,7 @@
 
 File 与 SQLite 都须在提交账本变更时原子核对这对值。旧代际写入不得留下业务记录。
 切换前验证并发首次加载、同名重建、混合版本读回和回退。独立原型不能证明生产迁移完成。
+
+## 附录 A：执行台账（非规范性）
+
+- 2026-12-30 [内核注册审计与阶段耗时](ledger/atomic-kernel-verification-v0/2026-12-30-kernel-registration.zh-CN.md)
