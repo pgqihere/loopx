@@ -204,6 +204,13 @@ async function mountConversation(ctx: import('node:test').TestContext, options: 
 
   return {
     ui, act, posts, flush,
+    async started(upstream: string) {
+      await act(async () => {
+        streamController!.enqueue(encoder.encode('event: turn.started\ndata: ' +
+          JSON.stringify({ payload: { upstream_turn_id: upstream } }) + '\n\n'));
+        await flush();
+      });
+    },
     queueText: () => textOf(ui.root.findByProps({ 'data-original-queue': 'true' })),
     historyText: () => textOf(ui.root.findByType('ol')),
     queueRows: () => ui.root.findAll(node => Boolean(node.props?.['data-queue-item'])),
@@ -402,6 +409,23 @@ test('a newly queued composer submission enters the tray immediately and never a
 });
 
 const live = { session_id: 'second', turn_id: activeTurnId, status: 'running', upstream_turn_id: 'host-turn' };
+
+test('the original stream confirms startup without reopening the session or replacing a manual queue choice', async ctx => {
+  const { ui, act, started, posts } = await mountConversation(ctx, {
+    activeRecord: { ...live, upstream_turn_id: null }, queue: [],
+  });
+  const mode = () => ui.root.findByType('form').props['data-original-composer-mode'];
+  await started(' ');
+  assert.equal(mode(), 'queue');
+  await started('host-turn');
+  assert.equal(mode(), 'steer');
+  await act(async () => ui.root.findByType('textarea').props.onChange({ target: { value: 'Later' } }));
+  await act(async () => ui.root.findByProps({ 'data-testid': 'split-send-toggle' }).props.onClick());
+  await act(async () => ui.root.findByProps({ 'data-split-send-option': 'queue' }).props.onClick());
+  await started('host-turn');
+  assert.equal(mode(), 'queue');
+  assert.deepEqual(posts, []);
+});
 
 const deliveryCases: [string, Parameters<typeof mountConversation>[1], string][] = [
   ['bound running turn', { activeRecord: live, queue: [] }, 'steer'],

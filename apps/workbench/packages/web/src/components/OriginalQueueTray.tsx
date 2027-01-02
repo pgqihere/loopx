@@ -400,9 +400,9 @@ export function useOriginalQueue({
       }}
       submittedId={local.filter(row => !row.steerTarget && !row.failure && !row.cancel && !row.promote).at(-1)?.id} onReorder={local.length ? undefined : reorder} onClearError={clearError} />}
   </>;
-  const preferSteering = !!activeTurn?.hostRunning && observedActive === turnId
+  const clearForSteering = observedActive === turnId
     && !rows.some(row => row.turnId !== turnId) && !local.length && !mutation.current;
-  return { preferSteering, submit: outbox.submit, sending: local.some(row => !row.failure), refresh, reload, tray, count: turns.length, enqueue, inserted, observeSteer, visibleMessages, liveSteered, insertions, promoted };
+  return { clearForSteering, submit: outbox.submit, sending: local.some(row => !row.failure), refresh, reload, tray, count: turns.length, enqueue, inserted, observeSteer, visibleMessages, liveSteered, insertions, promoted };
 }
 
 

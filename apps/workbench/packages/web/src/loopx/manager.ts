@@ -166,7 +166,7 @@ export type ManagerTurnState = 'idle' | 'sending' | 'streaming' | 'stopping';
 
 /** An in-flight turn reported by `GET /api/chat/sessions/:id`, used to reattach SSE on reload/foreground. */
 export interface ManagerActiveTurn {
-  /** Positive observation only. A session pointer alone is not a live host. */
+  /** True confirms startup, false marks an incompatible snapshot. A pointer alone is inconclusive. */
   hostRunning?: boolean;
   turnId: string;
   status: string;
@@ -737,10 +737,17 @@ export function parseManagerActiveTurn(sessionId: string, raw: unknown): Manager
           : '';
       const eventsPath = rawEvents ? proxyPathOfCorePath(rawEvents) : buildManagerTurnEventsPath(sessionId, turnId);
       const startedAt = parseTimestampIso(rawActive.started_at) ?? parseTimestampIso(rawActive.created_at);
-      const hostRunning = rawActive.status === 'running' && rawSession?.active_turn_id === turnId
+      const turn: ManagerActiveTurn = { turnId, status, eventsPath, startedAt };
+      if ((rawSession?.active_turn_id != null && rawSession.active_turn_id !== turnId)
+        || (rawSession?.session_id != null && rawSession.session_id !== sessionId)
+        || (rawActive.session_id != null && rawActive.session_id !== sessionId)) {
+        turn.hostRunning = false;
+      } else if (rawActive.status === 'running' && rawSession?.active_turn_id === turnId
         && rawSession.session_id === sessionId && rawActive.session_id === sessionId
-        && typeof rawActive.upstream_turn_id === 'string' && rawActive.upstream_turn_id.trim() !== '';
-      return { turnId, status, eventsPath, startedAt, ...(hostRunning ? { hostRunning } : {}) };
+        && typeof rawActive.upstream_turn_id === 'string' && rawActive.upstream_turn_id.trim()) {
+        turn.hostRunning = true;
+      }
+      return turn;
     }
   }
 

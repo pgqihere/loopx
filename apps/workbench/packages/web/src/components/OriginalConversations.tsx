@@ -44,6 +44,7 @@ import {
   reconcileManagerSnapshot,
   type ManagerHistoryReconcileResult,
   parseManagerActiveTurn,
+  buildManagerTurnEventsPath,
   interruptManagerTurn,
   streamManagerEvents,
   isOarResumeCwdErrorCode,
@@ -138,7 +139,7 @@ type View =
   | { kind: 'list'; rows: OriginalConversation[]; instance: string | null }
   | ({ kind: 'history'; imagesEnabled: boolean; steering?: { images: boolean } } & ManagerHistoryReconcileResult);
 
-type LiveTurnView = Pick<ManagerTurn, 'turnId' | 'startedAt' | 'segmentStartedAt' | 'priorSegments' | 'answer' | 'steps' | 'workSteps' | 'earlierSteps' | 'error'>;
+type LiveTurnView = { hostRunning?: boolean } & Pick<ManagerTurn, 'turnId' | 'startedAt' | 'segmentStartedAt' | 'priorSegments' | 'answer' | 'steps' | 'workSteps' | 'earlierSteps' | 'error'>;
 
 function matchesSteerUpdate(item: SteeringUpdate, steer: ManagerTurnSteerMarker): boolean {
   return Boolean(
@@ -1140,11 +1141,15 @@ function AgentConversations({
           onEvent: event => {
             if (streamController.signal.aborted) return;
             if (event.kind === 'turn.steered') queue.observeSteer(activeTurn.turnId, event.payload);
+            const started = event.kind === 'turn.started' && typeof event.payload.upstream_turn_id === 'string'
+              && event.payload.upstream_turn_id.trim() !== ''
+              && activeTurn.eventsPath === buildManagerTurnEventsPath(selected.sessionId, activeTurn.turnId);
             fold = applyManagerEvent(fold, event);
             const { answer, steps, workSteps, earlierSteps, startedAt, segmentStartedAt, priorSegments, error } = fold;
             setLiveTurn(prev => {
               if (prev?.turnId !== activeTurn.turnId) return prev;
-              return { ...prev, answer, steps, workSteps, earlierSteps, startedAt, segmentStartedAt, priorSegments, error };
+              return { ...prev, hostRunning: prev.hostRunning || started,
+                answer, steps, workSteps, earlierSteps, startedAt, segmentStartedAt, priorSegments, error };
             });
           },
         });
@@ -2080,7 +2085,8 @@ function AgentConversations({
         }}
         onTurnStarted={(turn, input) => onInput(input, turn)}
         onTurnQueued={(turnId, input) => { onInput(input); queue.enqueue(turnId, input); }}
-        preferSteering={queue.preferSteering}
+        preferSteering={queue.clearForSteering && (activeTurn?.hostRunning ??
+          (liveTurn?.turnId === activeTurn?.turnId && liveTurn?.hostRunning))}
         submitActive={queue.submit}
         steerEvents={insertions}
         history={history}
