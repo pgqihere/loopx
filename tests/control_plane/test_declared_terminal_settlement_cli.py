@@ -298,11 +298,12 @@ def test_no_followup_transition_recovers_bound_review_through_writeback_and_sing
     done = call("todo", "complete", "--goal-id", cli.GOAL_ID, *binding, *lease,
                 "--evidence", "Original declared source check passed.")
     before = call("todo", "list", "--goal-id", cli.GOAL_ID, "--todo-id", cli.TODO_ID)["todo"]
+    summary = "The original source deliverable passed."
+    acceptance = "Its original check, writeback and accounting are independently verified."
     call("refresh-state", "--goal-id", cli.GOAL_ID, *binding,
          "--classification", "declared_deliverable_complete", "--delivery-batch-scale", "implementation",
          "--delivery-outcome", "outcome_progress", "--vision-state", "vision_closed",
-         "--vision-summary", "The original source deliverable passed.",
-         "--vision-acceptance", "Its original check, writeback and accounting are independently verified.",
+         "--vision-summary", summary, "--vision-acceptance", acceptance,
          "--no-global-sync", "--suppress-external-sinks")
     call("quota", "spend-slot", "--goal-id", cli.GOAL_ID, *binding,
          "--slots", "1", "--source", "heartbeat", "--execute", )
@@ -365,7 +366,7 @@ def test_no_followup_transition_recovers_bound_review_through_writeback_and_sing
     assert stride["reference_context_id"] == recovered["autonomous_replan_obligation"]["replan_context"]["context_id"]
     vision = {"state": "vision_closed", "summary": "Original outcome independently checked.",
               "stride_decision": stride,
-              "vision_patch": {"acceptance_summary": "Original source and declared check remain valid."},
+              "vision_patch": {"vision_summary": summary, "acceptance_summary": acceptance},
               "path_delta": {"outcome": "no_change", "prior_assumption": "Original source acceptance requires validation.",
                              "observed_reality": "The declared validator and original settlement passed.",
                              "retained": ["The independently validated source outcome"],

@@ -23,6 +23,7 @@ GOAL = "scheduled-vision-fixture"
 AGENT = "agent-scheduled"
 TODO = "todo_scheduled_delivery"
 FUTURE = "resume_at:2099-01-01T00:00:00Z"
+SCHEDULED_ACCEPTANCE = "Deliver this same scheduled fixture."
 
 
 @pytest.fixture
@@ -71,7 +72,7 @@ def fixture(root: Path, resume: str = FUTURE, *, with_vision: bool = True) -> tu
            "progress_scope": "agent_lane", "agent_vision": {
                "schema_version": "goal_vision_replan_contract_v0", "agent_id": AGENT,
                "state": "vision_drift_detected", "todo_delta": [f"activate:{TODO}"],
-               "vision_patch": {"acceptance_summary": "Deliver this same scheduled fixture.",
+               "vision_patch": {"acceptance_summary": SCHEDULED_ACCEPTANCE,
                                 "advancement_policy": "as_needed",
                                 "replan_trigger_summary": "The scheduled acceptance remains open."}}}
     (runs / "vision.json").write_text(json.dumps(run), encoding="utf-8")
@@ -1038,7 +1039,8 @@ def test_blocked_replan_closes_without_debit_and_retains_scheduled_work(
     vision = {
         "schema_version": "goal_vision_replan_contract_v0", "state": "vision_patch_proposed",
         "todo_delta": [f"retain:{TODO}"],
-        "vision_patch": {"acceptance_summary": "The scheduled delivery remains unqualified.",
+        "vision_patch": {"acceptance_summary": SCHEDULED_ACCEPTANCE,
+                         "last_patch_summary": "The scheduled delivery remains unqualified.",
                          "advancement_policy": "as_needed",
                          "replan_trigger_summary": "Retain the pending scheduled work and original acceptance."},
         "path_delta": {"outcome": "continue", "prior_assumption": "The source streak needs review.",
