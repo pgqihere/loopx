@@ -8,10 +8,10 @@
 - **Last normative revision:** 2026-12-30
 - **Implementation baseline:** `a505d89f2c`
 - **Tracking issue:** [#12734](https://github.com/loopx-project/loopx/issues/12734)
-- **Language mirror:** [中文版](atomic-kernel-verification-v0.zh-CN.md)
+- **Semantic mirror:** [中文版](atomic-kernel-verification-v0.zh-CN.md)
 
 Section 4 records baseline behavior. Sections 1–3 and 5–11 define the proposed verification contract.
-Section 12 defines the legacy upgrade boundary. Keep both languages aligned and phase timings in the [kernel ledger](ledger/atomic-kernel-verification-v0/2026-12-30-kernel-registration.md).
+Section 12 defines the legacy upgrade boundary. Keep both languages aligned.
 
 ## 1. Decision
 
@@ -147,3 +147,7 @@ Both File and SQLite must compare the pair atomically with the ledger commit.
 A stale writer must leave no business record. Test concurrent first loads,
 same-name recreation, mixed-version readback and rollback before cutover.
 An isolated prototype cannot qualify production migration.
+
+## Appendix A: Execution ledger (non-normative)
+
+- 2026-12-30 [Kernel registration audit and phase timings](ledger/atomic-kernel-verification-v0/2026-12-30-kernel-registration.md)
