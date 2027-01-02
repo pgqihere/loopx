@@ -241,6 +241,7 @@ export interface OriginalConversationComposerProps {
   };
   onHistory: (history: ManagerMessage[]) => void;
   onTurnStarted?: (turn: ManagerActiveTurn, input: ManagerMessage) => void;
+  preferSteering?: boolean;
   submitActive?: (input: { message: string; images: ChatImage[]; steerTarget?: string }) => boolean;
   onTurnQueued?: (turnId: string, input: ManagerMessage) => void;
   steerEvents?: readonly SteeringUpdate[];
@@ -548,10 +549,10 @@ export function OriginalConversationComposer(props: OriginalConversationComposer
   // Eligibility for the per-turn selection must stay stable across the retry lock: gating the
   // hook key on `retry` would flip it to undefined mid-attempt and reset the user's mode, so the
   // following opposite chord would submit the wrong delivery.
-  const steeringEligible = hasActiveTurn && Boolean(steering) && !steerImageBlocked;
-  const canSteerActive = !retry && steeringEligible;
-  // Canonical per-turn selection: the mode never leaks across turns/sessions.
-  const split = useTurnSendMode(steeringEligible && activeTurn ? activeTurn.turnId : undefined);
+  const split = useTurnSendMode(activeTurn?.turnId,
+    props.preferSteering && canSendManagedInstruction(target) ? 'steer' : 'queue',
+    Boolean(steering) && !steerImageBlocked && ['starting', 'running'].includes(activeTurn?.status ?? ''));
+  const canSteerActive = !retry && split.canSteer;
   const primaryMode: ComposerSubmitMode = retry
     ? (retry.steerTarget ? 'steer' : retry.queued ? 'queue' : 'send')
     : hasActiveTurn ? split.mode : 'send';
@@ -873,7 +874,7 @@ export function OriginalConversationComposer(props: OriginalConversationComposer
   // Empty and unfocused, the whole composer is one quiet pill. Focus, a draft, an attachment,
   // selection notes, recovery, or an open + menu expands it into the full composer card.
   const collapsed = (!focused && !draft && images.length === 0 && notes.length === 0 && !retry && !busy);
-  const collapsedPlaceholder = hasActiveTurn
+  const collapsedPlaceholder = primaryMode === 'steer' ? placeholderText : hasActiveTurn
     ? t('loopx.original.queueCollapsedPlaceholder')
     : t('loopx.original.speakPlaceholder');
   // Selection notes are real unsent content: the split send button must own the action slot,

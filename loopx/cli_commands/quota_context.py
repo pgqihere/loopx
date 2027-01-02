@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from functools import partial
@@ -241,6 +242,15 @@ def validate_quota_command_context_request(
         )
     except ValueError as exc:
         raise QuotaCommandValidationError(str(exc)) from exc
+    # A shell tool call expires before the next invocation. It cannot own
+    # a durable Turn. Never infer this from prefixes, or block a closeout.
+    if (command == "should-run" and heartbeat_turn_id and not getattr(args, "dry_run", False)
+            and heartbeat_turn_id == os.environ.get("CODEX_TOOL_CALL_ID")):
+        raise QuotaCommandValidationError(
+            "CODEX_TOOL_CALL_ID identifies one tool call. Inspect with --dry-run without --todo-id or --turn-instance-id. "
+            "In managed Chat, continue the current request and leave task admission to LoopX. "
+            "For an attached Turn use its original --turn-instance-id."
+        )
     if heartbeat_turn_id and command not in {
         "should-run",
         "monitor-poll",

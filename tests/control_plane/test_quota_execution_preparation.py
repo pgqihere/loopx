@@ -142,22 +142,23 @@ def test_inprocess_run_json_cli_result_preserves_raw_default_and_explicit_opt_in
     raw_registry, raw_runtime = _make_fixture(tmp_path / "raw")
     monkeypatch.setenv("LOOPX_CONTEXT_DELIVERY", "on")
 
-    code_raw, raw_packet = run_json_cli_result(
-        "quota",
-        "should-run",
-        "--goal-id",
-        GOAL,
-        "--agent-id",
-        AGENT,
-        "--runtime-profile",
-        "codex_app_heartbeat",
-        "--todo-id",
-        TODO,
-        "--turn-instance-id",
-        "raw-default-turn",
-        registry_path=raw_registry,
-        runtime_root=raw_runtime,
-    )
+    # The host tool call ends before the managed scheduler owns a closeout.
+    # Reject only the ambient call identity. A stable Turn is still admissible.
+    monkeypatch.setenv("CODEX_TOOL_CALL_ID", "one-tool-invocation")
+    def guard(turn: str | None):
+        return run_json_cli_result(
+            "quota", "should-run", "--goal-id", GOAL, "--agent-id", AGENT,
+            "--runtime-profile", "codex_app_heartbeat",
+            *(["--todo-id", TODO, "--turn-instance-id", turn] if turn else ["--dry-run"]),
+            registry_path=raw_registry, runtime_root=raw_runtime,
+        )
+
+    code, refused = guard("one-tool-invocation")
+    assert code != 0 and "CODEX_TOOL_CALL_ID" in str(refused), refused
+    assert "heartbeat_receipt" not in refused
+    preview, observed = guard(None)
+    assert preview == 0 and "heartbeat_receipt" not in observed, observed
+    code_raw, raw_packet = guard("raw-default-turn")
     assert code_raw == 0, raw_packet
     assert raw_packet.get("schema_version") != "context_capture_navigation_v1"
     assert raw_packet["execution_preparation"]["state"] == "claim_required"

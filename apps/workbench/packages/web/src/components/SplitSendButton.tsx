@@ -12,15 +12,15 @@ function hint(mode: Mode, primary: boolean) {
 }
 
 // A choice belongs to one eligible turn. Never carry it into a new session or turn.
-export function useTurnSendMode(turn: string | undefined) {
-  const [selected, setSelected] = useState<string>();
-  useEffect(() => { if (selected && selected !== turn) setSelected(undefined); }, [selected, turn]);
-  const mode: Mode = turn && selected === turn ? 'steer' : 'queue';
-  const alternate: Mode = turn && mode === 'queue' ? 'steer' : 'queue';
+export function useTurnSendMode(turn: string | undefined, preferred: Mode = 'queue', enabled = true) {
+  const [selected, setSelected] = useState<{ turn: string; mode: Mode }>();
+  useEffect(() => { if (selected && selected.turn !== turn) setSelected(undefined); }, [selected, turn]);
+  const mode: Mode = !turn || !enabled ? 'queue' : selected?.turn === turn ? selected.mode : preferred;
+  const alternate: Mode = turn && enabled && mode === 'queue' ? 'steer' : 'queue';
   return {
     mode, alternate,
-    canSteer: Boolean(turn),
-    onModeChange: (mode: Mode) => setSelected(mode === 'steer' ? turn : undefined),
+    canSteer: Boolean(turn) && enabled,
+    onModeChange: (mode: Mode) => setSelected(turn ? { turn, mode } : undefined),
   };
 }
 

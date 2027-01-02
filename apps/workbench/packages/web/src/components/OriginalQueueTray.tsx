@@ -70,6 +70,8 @@ export function useOriginalQueue({
   onEdit: (turnId: string, text: string) => void;
 }) {
   const turnId = activeTurn?.turnId;
+  // An empty initial render does not prove there is no older input.
+  const [observedActive, setObservedActive] = useState<string | null>(null);
   const [rows, setRows] = useState<QueueRow[]>([]);
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
@@ -97,6 +99,7 @@ export function useOriginalQueue({
   const canSteer = Boolean(steering && activeTurn && ['starting', 'running'].includes(activeTurn.status));
 
   useLayoutEffect(() => {
+    setObservedActive(null);
     setRows([]);
     setError(null);
     setCancelled(new Set());
@@ -189,6 +192,7 @@ export function useOriginalQueue({
     const controller = new AbortController();
     void readOriginalQueue(selected, token, controller.signal).then(snapshot => {
       if (!controller.signal.aborted) {
+        setObservedActive(snapshot.activeTurnId);
         setRows(previous => {
           const keys = new Map(previous.map(row => [row.turnId, row.localId]));
           return snapshot.turns.filter(row => row.turnId !== snapshot.activeTurnId && row.turnId !== turnId)
@@ -197,6 +201,7 @@ export function useOriginalQueue({
       }
     }).catch(cause => {
       if (controller.signal.aborted) return;
+      setObservedActive(null);
       // Older Cores have no queue endpoint. Never drop the last verified rows on a transient error.
       if (cause instanceof OriginalConversationReadError && [404, 405, 501].includes(cause.status)) setRows([]);
     });
@@ -395,7 +400,9 @@ export function useOriginalQueue({
       }}
       submittedId={local.filter(row => !row.steerTarget && !row.failure && !row.cancel && !row.promote).at(-1)?.id} onReorder={local.length ? undefined : reorder} onClearError={clearError} />}
   </>;
-  return { submit: outbox.submit, sending: local.some(row => !row.failure), refresh, reload, tray, count: turns.length, enqueue, inserted, observeSteer, visibleMessages, liveSteered, insertions, promoted };
+  const clearForSteering = observedActive === turnId
+    && !rows.some(row => row.turnId !== turnId) && !local.length && !mutation.current;
+  return { clearForSteering, submit: outbox.submit, sending: local.some(row => !row.failure), refresh, reload, tray, count: turns.length, enqueue, inserted, observeSteer, visibleMessages, liveSteered, insertions, promoted };
 }
 
 
