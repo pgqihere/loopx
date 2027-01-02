@@ -16,7 +16,7 @@ export function useTurnSendMode(turn: string | undefined, preferred: Mode = 'que
   const [selected, setSelected] = useState<{ turn: string; mode: Mode }>();
   useEffect(() => { if (selected && selected.turn !== turn) setSelected(undefined); }, [selected, turn]);
   const mode: Mode = !turn || !enabled ? 'queue' : selected?.turn === turn ? selected.mode : preferred;
-  const alternate: Mode = turn && mode === 'queue' ? 'steer' : 'queue';
+  const alternate: Mode = turn && enabled && mode === 'queue' ? 'steer' : 'queue';
   return {
     mode, alternate,
     canSteer: Boolean(turn) && enabled,

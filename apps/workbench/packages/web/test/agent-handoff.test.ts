@@ -84,7 +84,10 @@ test('the same loop row opens its exact managed conversation and keeps the verif
   const retry = ui.root.findByProps({ className: 'original-continuation-note' });
   assert.ok(retry.findByType('span').children.includes(tr('loopx.handoff.workspaceError')));
   await act(async () => retry.findByType('button').props.onClick());
-  assert.deepEqual(rechecks, [{ agent_id: 'editor', continue_goal: true, reply_routes: ['group_a', 'group_b'] }]);
+  const operation = (rechecks[0] as { operation_id?: string })?.operation_id;
+  assert.match(operation ?? '', /^[a-f0-9-]{36}$/i);
+  assert.deepEqual(rechecks, [{ agent_id: 'editor', owner_wake: true, operation_id: operation }],
+    'a retry wakes the original session once without rewriting continuation or reply routes');
   pendingAccount = true;
   await act(async () => ui.update(element(false)));
   await act(async () => ui.update(element(true)));
