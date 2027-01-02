@@ -30,6 +30,7 @@ if (!["yes", "no", "unknown"].includes(authorization) || (values.admin && !deleg
 const query = `query($number:Int!) {
   repository(owner:"loopx-project", name:"loopx") {
     ref(qualifiedName:"refs/heads/main") { target { oid } }
+    stable: ref(qualifiedName:"refs/heads/stable") { target { oid } }
     pullRequest(number:$number) {
       state isDraft baseRefName baseRefOid headRefOid author { login }
       reviewDecision mergeable mergeStateStatus changedFiles additions deletions
@@ -62,19 +63,43 @@ if (!delegated && (pr.reviewDecision !== "APPROVED" || !independent)) {
 // on a synthetic squash would say nothing about the original commits.
 const git = (...args) => run("git", ["--no-replace-objects", ...args]);
 const range = `${base}..${head}`;
-const behind = git("merge-base", base, head) !== base;
+const fork = git("merge-base", base, head);
+const behind = fork !== base;
 if (behind && (!values.admin || !values["validated-merge-tree"])) hold("validate the current merge tree or rebase");
 if (values["validated-merge-tree"] && git("merge-tree", "--write-tree", base, head) !== values["validated-merge-tree"]) {
   hold("validated merge tree changed");
 }
-const commits = git("rev-list", "--parents", range).split("\n");
-if (commits.length !== pr.commits.totalCount || commits.some(line => line.split(" ").length !== 2)) {
-  hold("fetch the full history and rebase on upstream/main");
+const commits = git("rev-list", "--parents", range).split("\n").map(line => line.split(" "));
+const stable = result.data.repository.stable?.target?.oid;
+const nonlinear = commits.some(row => row.length !== 2);
+if (commits.length !== pr.commits.totalCount) hold("fetch the full PR history");
+if (nonlinear) {
+  // Only one new integration commit. Everything else must already be on
+  // published stable. Check both the original tree and today's merge result.
+  const [tip, first, second, ...extra] = commits[0];
+  if (!delegated || !values["validated-merge-tree"] || tip !== head || extra.length
+      || first !== fork || !second || second !== stable || stable === fork
+      || pr.changedFiles !== 0 || pr.additions !== 0 || pr.deletions !== 0
+      || git("rev-parse", head + "^{tree}") !== git("rev-parse", fork + "^{tree}")
+      || git("rev-parse", base + "^{tree}") !== values["validated-merge-tree"]
+      || git("rev-list", "--count", stable, "--not", base) === "0") {
+    hold("verify a tree-neutral stable reconciliation or rebase on upstream/main");
+  }
 }
-for (const line of commits) {
-  const [oid] = line.split(" ");
+for (const [oid, ...parents] of commits) {
   const trailers = git("show", "-s", "--format=%(trailers:key=Signed-off-by,valueonly)", oid);
-  if (!/^[^<\n]+ <[^<>\s]+@[^<>\s]+>$/m.test(trailers)) hold(`missing DCO on ${oid}`);
+  if (/^[^<\n]+ <[^<>\s]+@[^<>\s]+>$/m.test(trailers)) continue;
+  // Same provenance rule as the DCO workflow for historical GitHub merges.
+  // The new reconciliation and every contribution still require sign-off.
+  if (nonlinear && oid !== head && parents.length === 2) {
+    const record = JSON.parse(gh("api", `repos/${repo}/commits/${oid}`));
+    const {committer, verification} = record.commit ?? {};
+    if (record.sha === oid && record.committer?.login === "web-flow"
+        && committer?.name === "GitHub" && committer.email === "noreply@github.com"
+        && verification?.verified === true && verification.reason === "valid"
+        && record.parents?.length === 2 && parents.every((p, i) => record.parents[i].sha === p)) continue;
+  }
+  hold(`missing DCO on ${oid}`);
 }
 
 // Readiness is always a new live observation, including in batch use. Check
@@ -105,6 +130,7 @@ if (ready.ok !== true || ready.source !== "github_cli" || ready.repository !== r
   hold("resolve readiness blockers");
 }
 if (values.execute) {
+  if (nonlinear && gh("api", `repos/${repo}/git/ref/heads/stable`, "--jq", ".object.sha") !== stable) hold("stable moved");
   if (gh("api", `repos/${repo}/git/ref/heads/main`, "--jq", ".object.sha") !== base) hold("main moved");
   gh("pr", "merge", number, "--repo", repo, "--merge", "--match-head-commit", head, ...(admin ? ["--admin"] : []));
   const merged = JSON.parse(gh("pr", "view", number, "--repo", repo, "--json", "state,headRefOid,mergeCommit"));

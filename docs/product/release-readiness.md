@@ -302,7 +302,11 @@ Before moving `stable`, maintainers should:
   Inspect its exit status directly: only zero permits the fast-forward path;
   a later successful command does not make an earlier ancestry check pass.
   Resolve divergent history through a reviewed merge PR, retain current behavior,
-  then qualify the new exact source. Never force-update the released ref;
+  then qualify the new exact source. For a history-only reconciliation, use
+  the [reviewed merge entry point](../../skills/loopx-pr-merge/SKILL.md#interpret-the-requested-merge-route)
+  with the verified merge tree and existing self-merge authorization. Confirm
+  both the unchanged main tree and stable ancestry after the merge. Never
+  force-update the released ref;
 - run the complete packaged Personal Workspace journey against the exact
   candidate before publishing a release, including every catalog scenario and
   the companion flows in `npm run smoke:personal-workspace-packaged`;
