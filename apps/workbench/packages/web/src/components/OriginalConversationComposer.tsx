@@ -241,8 +241,8 @@ export interface OriginalConversationComposerProps {
   };
   onHistory: (history: ManagerMessage[]) => void;
   onTurnStarted?: (turn: ManagerActiveTurn, input: ManagerMessage) => void;
-  preferSteering?: boolean;
-  submitActive?: (input: { message: string; images: ChatImage[]; steerTarget?: string }) => boolean;
+  steerReady?: boolean;
+  submitActive?: (input: { message: string; images: ChatImage[]; steerTarget?: string; steerOnly?: boolean }) => boolean;
   onTurnQueued?: (turnId: string, input: ManagerMessage) => void;
   steerEvents?: readonly SteeringUpdate[];
   history?: readonly ManagerMessage[];
@@ -550,9 +550,10 @@ export function OriginalConversationComposer(props: OriginalConversationComposer
   // hook key on `retry` would flip it to undefined mid-attempt and reset the user's mode, so the
   // following opposite chord would submit the wrong delivery.
   const split = useTurnSendMode(activeTurn?.turnId,
-    props.preferSteering && canSendManagedInstruction(target) ? 'steer' : 'queue',
     Boolean(steering) && !steerImageBlocked && ['starting', 'running'].includes(activeTurn?.status ?? ''));
   const canSteerActive = !retry && split.canSteer;
+  const managedShortcuts = hasActiveTurn && !!props.submitActive && canSendManagedInstruction(target);
+  const shiftSteers = managedShortcuts && canSteerActive && props.steerReady;
   const primaryMode: ComposerSubmitMode = retry
     ? (retry.steerTarget ? 'steer' : retry.queued ? 'queue' : 'send')
     : hasActiveTurn ? split.mode : 'send';
@@ -665,7 +666,12 @@ export function OriginalConversationComposer(props: OriginalConversationComposer
     forgetAttempt();
   }, [retry, storageKey, props.steerEvents, props.history]);
 
-  async function submit(requestedMode?: ComposerSubmitMode) {
+  function insertText(area: HTMLTextAreaElement, text: string) {
+    area.setRangeText(text, area.selectionStart, area.selectionEnd, 'end');
+    setDraft(area.value);
+  }
+
+  async function submit(requestedMode?: ComposerSubmitMode, steerOnly?: boolean) {
     const mode: ComposerSubmitMode = retry ? primaryMode : (requestedMode ?? primaryMode);
     if (!retry) commitNoteEdit();
     const rawDraft = draft.trim();
@@ -681,7 +687,7 @@ export function OriginalConversationComposer(props: OriginalConversationComposer
       submittedDraft.current = true;
       const submitted = props.submitActive({
         message: message || (mode === 'queue' ? t('images.image') : ''), images: plainImages,
-        steerTarget: mode === 'steer' ? activeTurn.turnId : undefined,
+        steerTarget: mode === 'steer' ? activeTurn.turnId : undefined, ...(steerOnly && { steerOnly }),
       });
       if (submitted) {
         clearComposer();
@@ -864,11 +870,14 @@ export function OriginalConversationComposer(props: OriginalConversationComposer
             ? t('loopx.original.steer')
             : t('common.send');
 
-  const primaryTitle = !retry && hasActiveTurn
+  const modeTitle = !retry && hasActiveTurn
     ? canSteerActive
       ? t(split.mode === 'steer' ? 'composer.split.steerTitle' : 'composer.split.queueTitle')
       : t('composer.split.strictTitle')
     : undefined;
+  const primaryTitle = managedShortcuts && modeTitle
+    ? [modeTitle, shiftSteers && t('loopx.original.shiftSteer'), t('loopx.original.altNewline')].filter(Boolean).join(' · ')
+    : modeTitle;
   const splitLabel = primaryMode === 'steer' ? t('composer.split.steer') : t('composer.split.queue');
 
   // Empty and unfocused, the whole composer is one quiet pill. Focus, a draft, an attachment,
@@ -1065,8 +1074,20 @@ export function OriginalConversationComposer(props: OriginalConversationComposer
           if (event.key !== 'Enter') return;
           if (event.nativeEvent?.isComposing || event.nativeEvent?.keyCode === 229
             || (event as unknown as { isComposing?: boolean }).isComposing) return;
-          if (event.altKey) return;
-          if (event.shiftKey) return;
+          if (event.altKey) {
+            if (managedShortcuts && !retry && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+              event.preventDefault();
+              insertText(event.currentTarget, '\n');
+            }
+            return;
+          }
+          if (event.shiftKey) {
+            if (!managedShortcuts || event.ctrlKey || event.metaKey) return;
+            event.preventDefault();
+            if (event.repeat || retry || baseDisabled) return;
+            if (!shiftSteers) return setError(t('loopx.original.queueSteerUnavailable'));
+            return submit('steer', true);
+          }
           if (event.metaKey || event.ctrlKey) {
             event.preventDefault();
             return submit(activeTurn && !retry ? split.alternate : undefined);
@@ -1085,9 +1106,7 @@ export function OriginalConversationComposer(props: OriginalConversationComposer
           if (retry && !canPick) return;
           const text = event.clipboardData.getData?.('text/plain');
           if (text && !retry) {
-            const area = event.currentTarget;
-            area.setRangeText(text, area.selectionStart, area.selectionEnd, 'end');
-            setDraft(area.value);
+            insertText(event.currentTarget, text);
           }
           if (canPick) return pick(files);
           setPasteBlocked(true);

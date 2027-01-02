@@ -846,4 +846,12 @@ test('useOriginalOutbox unstarted image-only steer fallback normalizes message, 
   const [refusedRow] = [...box.requests.values()];
   assert.ok(refusedRow?.failure);
   assert.equal(refusedRow?.steerTarget, 'turn-3');
+
+  steerErrorCode = 'live_steering_turn_not_started';
+  await act(async () => {
+    assert.ok(box.submit({ message: 'Only now', images: [], steerTarget: 'turn-4', steerOnly: true }));
+    await flushTicks(8);
+  });
+  assert.ok([...box.requests.values()].find(row => row.steerTarget === 'turn-4')?.failure);
+  assert.equal(nativeBodies.length, 1, 'a refused explicit Shift+Enter must not silently enqueue');
 });

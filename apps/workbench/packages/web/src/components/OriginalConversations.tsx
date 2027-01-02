@@ -2085,7 +2085,7 @@ function AgentConversations({
         }}
         onTurnStarted={(turn, input) => onInput(input, turn)}
         onTurnQueued={(turnId, input) => { onInput(input); queue.enqueue(turnId, input); }}
-        preferSteering={queue.clearForSteering && (activeTurn?.hostRunning ??
+        steerReady={queue.clearForSteering && Boolean(activeTurn?.hostRunning ??
           (liveTurn?.turnId === activeTurn?.turnId && liveTurn?.hostRunning))}
         submitActive={queue.submit}
         steerEvents={insertions}
