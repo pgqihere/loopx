@@ -720,10 +720,16 @@ def test_web_result_identical_updates_keep_distinct_mirrors_and_final_scope(web_
     starts = capture.read_bytes()
     remainder = {"summary": "Installation remains", "resume_when": "Original installation evidence is available"}
     ids, attempts = [], []
-    for index, update in enumerate([None, "same-observation", "qualified-final"]):
+    # Only a typed owner event should notify again for the same partial text.
+    updates = (
+        (None, remainder),
+        ("same-observation", {**remainder, "owner_event": "decision_required"}),
+        ("qualified-final", None),
+    )
+    for index, (update, work) in enumerate(updates):
         body = "Repeated original observation" if index < 2 else "Original installation independently verified"
         report(sender.root, route["goal_id"], route["agent_id"], route["request_id"], "conclusion", body,
-               remaining_work=remainder if index < 2 else None, update_id=update)
+               remaining_work=work, update_id=update)
         clock = datetime.now(timezone.utc) + timedelta(minutes=10 * (index + 1))
         drain(sender.root, runtime.registry_path, store, sender, now=clock)
         returned = [item for item in store.messages(session["session_id"])

@@ -17,6 +17,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from loopx.control_plane.testing.canary_harness import (  # noqa: E402
+    _run_json_cli_in_process,
     import_fixture_authority,
     read_run_index,
     run_json_cli,
@@ -39,7 +40,6 @@ MONITOR_TODO_ID = "todo_integrated_due_monitor"
 MONITOR_TARGET_KEY = "integrated-due-monitor-watch"
 VALIDATED_PROGRESS_CLASSIFICATION = "integrated_canary_validated_progress"
 DEFAULT_MAX_SECONDS = 60.0
-STATUS_BACKED_COMMANDS = {"quota", "review-packet", "status"}
 
 
 def write_fixture(root: Path) -> tuple[Path, Path, Path]:
@@ -155,9 +155,15 @@ def write_canary_todos(state_file: Path) -> None:
 
 
 def run_cli(registry_path: Path, runtime_root: Path, *args: str) -> dict[str, Any]:
-    cli_args = list(args)
+    return _run_json_cli_in_process(
+        *args, registry_path=registry_path, runtime_root=runtime_root, include_returncode=False,
+    )
+
+
+def read_back(registry_path: Path, runtime_root: Path, *args: str) -> dict[str, Any]:
+    # Read persisted successors, monitor cadence and handoff packets in a fresh process.
     return run_json_cli(
-        *cli_args,
+        *args,
         registry_path=registry_path,
         runtime_root=runtime_root,
         cwd=REPO_ROOT,
@@ -215,8 +221,8 @@ def assert_bounded_delivery_state_machine_bundle(quota_payload: dict[str, Any]) 
     assert selected["todo_id"] == action["todo_id"] == CANARY_TODO_ID, selected
     assert selected["claimed_by"] == action["claimed_by"] == AGENT_ID, selected
     assert selected["priority"] == action["priority"] == "P1", selected
-    guidance, _, suggestion = agent_channel["primary_action"].partition("\n")
-    assert guidance and suggestion == f"Suggestion: {CANARY_TODO_ID}: [P1] {CANARY_TODO_TITLE}", agent_channel
+    guidance, _, suggestion = agent_channel["primary_action"].partition(" Earlier suggestion: ")
+    assert guidance.strip() and suggestion == f"{CANARY_TODO_ID}: [P1] {CANARY_TODO_TITLE}", agent_channel
     cli_channel = contract["cli_channel"]
     assert cli_channel["spend_allowed_now"] is False, contract
     assert cli_channel["spend_after_validation"] is True, contract
@@ -364,7 +370,7 @@ def assert_todo_completion_successor_state_machine(
     assert successor["task_class"] == "advancement_task", completed
     assert successor["action_kind"] == "state_machine_canary_refactor", completed
 
-    listed = run_cli(
+    listed = read_back(
         registry_path,
         runtime_root,
         "todo",
@@ -532,7 +538,7 @@ def assert_due_monitor_poll_state_machine(root: Path, *, provider: str) -> None:
     assert monitor_payload["todo_writeback"]["next_due_at"], monitor_payload
     assert monitor_payload["todo_writeback"]["consecutive_no_change"] == 1, monitor_payload
 
-    quiet_payload = run_cli(
+    quiet_payload = read_back(
         registry_path,
         runtime_root,
         "quota",
@@ -655,7 +661,7 @@ def assert_same_agent_continuation_read_path(root: Path, *, provider: str) -> No
     assert successor["unblocks_todo_id"] == source_todo_id, completed
     assert successor["claimed_by"] == AGENT_ID, completed
 
-    listed = run_cli(
+    listed = read_back(
         registry_path,
         runtime_root,
         "todo",
@@ -718,7 +724,7 @@ def assert_same_agent_continuation_read_path(root: Path, *, provider: str) -> No
     ] == "attention_queue.items[].agent_todos", refreshed_item
     assert source_todo_id not in refreshed_item["recommended_action"], refreshed_item
 
-    packet_payload = run_cli(
+    packet_payload = read_back(
         registry_path,
         runtime_root,
         "review-packet",
@@ -776,7 +782,7 @@ def run_fixture_canary(root: Path, *, provider: str) -> None:
     successor_id = assert_todo_completion_successor_state_machine(registry_path, runtime_root, provider=provider)
     assert_refresh_and_spend_state_machine(registry_path, runtime_root, successor_id, root / "project")
 
-    packet_payload = run_cli(
+    packet_payload = read_back(
         registry_path,
         runtime_root,
         "review-packet",
