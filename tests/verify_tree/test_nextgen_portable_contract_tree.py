@@ -325,7 +325,6 @@ def test_vt_todo_01_goal_todo_lifecycle_and_boundary_validation(tmp_path: Path) 
         "Verified via black-box CLI contract",
         "--next-agent-todo",
         "Follow-up verification item",
-        "--execute",
         cwd=project_dir,
         home_dir=home_dir,
     )
@@ -662,7 +661,6 @@ def test_vt_turn_01_quota_admission_replay_and_settlement_binding(tmp_path: Path
         "--evidence",
         "Premature completion before writeback",
         "--no-follow-up",
-        "--execute",
         cwd=project_dir,
         home_dir=home_dir,
     )
@@ -727,6 +725,20 @@ def test_vt_turn_01_quota_admission_replay_and_settlement_binding(tmp_path: Path
     assert rs_payload["ok"] is True
     assert rs_payload["appended"] is True
 
+    def receipt(*options: str) -> dict[str, Any]:
+        rc, result, proc = _run_json(
+            *base_args, "quota", "receipt", "--goal-id", "vt-goal",
+            "--agent-id", "worker-a", "--turn-instance-id", turn_id, *options,
+            cwd=project_dir, home_dir=home_dir,
+        )
+        assert rc == 0 and result["ok"] is True, proc.stderr
+        return result
+
+    paid = receipt("--include-settlement", "--todo-id", todo_id)
+    assert paid["settlement_verified"] is False
+    assert paid["settlement_conflict_reason"] == "missing_completion_event"
+    assert paid["completion_receipt"] is None
+
     rc_comp, comp_payload, comp_proc = _run_json(
         *base_args,
         "todo",
@@ -746,7 +758,6 @@ def test_vt_turn_01_quota_admission_replay_and_settlement_binding(tmp_path: Path
         "--evidence",
         "Verified portable contract",
         "--no-follow-up",
-        "--execute",
         cwd=project_dir,
         home_dir=home_dir,
     )
@@ -754,24 +765,17 @@ def test_vt_turn_01_quota_admission_replay_and_settlement_binding(tmp_path: Path
     assert comp_payload["changed"] is True
     assert comp_payload["completion_identity_source"] == "turn_settlement"
 
-    rc_rec, rec_payload, rec_proc = _run_json(
-        *base_args,
-        "quota",
-        "receipt",
-        "--goal-id",
-        "vt-goal",
-        "--agent-id",
-        "worker-a",
-        "--turn-instance-id",
-        turn_id,
-        "--include-settlement",
-        cwd=project_dir,
-        home_dir=home_dir,
-    )
-    assert rc_rec == 0, rec_proc.stderr
-    assert rec_payload["ok"] is True
-    assert rec_payload["settlement_verified"] is True
-    assert rec_payload["completion_receipt"] is not None
+    original = receipt("--include-settlement")
+    assert original["settlement_verified"] is True
+    assert original["completion_receipt"]["todo_id"] == todo_id
+    other = todo_id[:-1] + ("1" if todo_id.endswith("0") else "0")
+    mismatch = receipt("--include-settlement", "--todo-id", other)
+    assert mismatch["heartbeat_receipt"] == original["heartbeat_receipt"]
+    assert mismatch["settlement_verified"] is False
+    assert mismatch["settlement_conflict_reason"] == "todo_id_mismatch"
+    assert mismatch["completion_receipt"] is None
+    assert receipt("--include-settlement", "--todo-id", todo_id) == original
+    assert "settlement_verified" not in receipt()
 
 
 def _bootstrap_peers(
