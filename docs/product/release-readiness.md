@@ -1627,6 +1627,11 @@ path, and canary route rather than as a user-facing release baseline.
   Workbench separates Steward sessions from regular conversations.
   [Release notes](releases/v2.4.9.md)
 
+- `v2.4.10` · [GitHub release](https://github.com/loopx-project/loopx/releases/tag/v2.4.10)
+  published on 2026-12-30 UTC at `bc600395d7e6dd1bdb2239223c3cad5a5d1eaf3d`.
+  Workbench shows pending decisions in context and preserves queued work across restarts.
+  [Release notes](releases/v2.4.10.md)
+
 When a new public release is promoted, add it here only after the matching tag,
 release note, stable ref, update path, and focused release canary agree.
 
